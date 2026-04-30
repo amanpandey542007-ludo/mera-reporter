@@ -1,0 +1,82 @@
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+from sumy.parsers.plaintext import PlaintextParser
+from sumy.nlp.tokenizers import Tokenizer
+from sumy.summarizers.lsa import LsaSummarizer
+import datetime
+
+# --- App Configuration ---
+st.set_page_config(page_title="StudySync Pro", layout="wide")
+st.title("📚 StudySync: Schedule & Summary")
+
+# Initialize Data Storage
+if 'study_data' not in st.session_state:
+    st.session_state.study_data = pd.DataFrame(columns=["Date", "Subject", "Hours", "Notes"])
+
+# --- Sidebar: Navigation ---
+menu = ["Timetable & Logger", "Analytics & Summary", "Textbook Summarizer"]
+choice = st.sidebar.selectbox("Navigate", menu)
+
+# --- Section 1: Logger ---
+if choice == "Timetable & Logger":
+    st.header("⏱️ Log Your Session")
+    
+    with st.form("log_form", clear_on_submit=True):
+        col1, col2 = st.columns(2)
+        with col1:
+            date = st.date_input("Date", datetime.date.today())
+            subject = st.text_input("Subject/Task")
+        with col2:
+            hours = st.number_input("Hours Studied", min_value=0.1, step=0.5)
+            notes = st.text_area("Quick Notes")
+        
+        if st.form_submit_button("Add to Log"):
+            new_data = pd.DataFrame([[date, subject, hours, notes]], 
+                                    columns=["Date", "Subject", "Hours", "Notes"])
+            st.session_state.study_data = pd.concat([st.session_state.study_data, new_data], ignore_index=True)
+            st.success("Log updated!")
+
+    st.subheader("Your Schedule History")
+    st.dataframe(st.session_state.study_data, use_container_width=True)
+
+# --- Section 2: Analytics ---
+elif choice == "Analytics & Summary":
+    st.header("📊 Performance Analytics")
+    df = st.session_state.study_data
+    
+    if not df.empty:
+        total_hours = df["Hours"].sum()
+        avg_hours = df["Hours"].mean()
+        
+        m1, m2 = st.columns(2)
+        m1.metric("Total Hours Studied", f"{total_hours:.2f} hrs")
+        m2.metric("Average per Session", f"{avg_hours:.2f} hrs")
+        
+        # Simple Chart
+        st.subheader("Study Distribution")
+        fig, ax = plt.subplots()
+        df.groupby("Subject")["Hours"].sum().plot(kind='bar', ax=ax, color='skyblue')
+        plt.xticks(rotation=45)
+        st.pyplot(fig)
+    else:
+        st.info("No data logged yet. Start studying!")
+
+# --- Section 3: AI Summarizer --- 
+elif choice == "Textbook Summarizer":
+    st.header("📝 Textbook AI Summarizer")
+    text_input = st.text_area("Paste your textbook chapter here...", height=300)
+    num_sentences = st.slider("Summary Length (sentences)", 3, 10, 5)
+    
+    if st.button("Generate Summary"):
+        if text_input:
+            # Simple LSA Summarization logic
+            parser = PlaintextParser.from_string(text_input, Tokenizer("english"))
+            summarizer = LsaSummarizer()
+            summary = summarizer(parser.document, num_sentences)
+            
+            st.subheader("Summary Result:")
+            for sentence in summary:
+                st.write(f"• {sentence}")
+        else:
+            st.warning("Please paste some text first.")
